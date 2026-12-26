@@ -290,6 +290,12 @@
                               "maximum": 63,
                               "description": "Lowest bit of the value that the channel uses, 0 = least significant."
                             },
+                            "registerFactor": {
+                              "type": "integer",
+                              "minimum": 2,
+                              "maximum": 65536,
+                              "description": "For uint32 and uint64: weight of each register relative to the next one, e.g. 1000 for a counter split into MWh and kWh. Default 65536."
+                            },
                             "bitLength": {
                               "type": "integer",
                               "minimum": 1,

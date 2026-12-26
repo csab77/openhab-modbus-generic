@@ -494,6 +494,24 @@ class GenericDeviceHandlerTest {
         assertEquals("10", fragment.getOptions().get(2).getValue());
     }
 
+    @Test
+    void combinesRegistersWithAFactor() {
+        RecordingHandler h = start(Map.of(),
+                channel("total", "number", Map.of("address", 1, "dataType", "uint32", "swap", "word", "registerFactor",
+                        1000, "unitOfMeasurement", "kWh", "write", "always")),
+                channel("wrong", "number", Map.of("address", 5, "dataType", "int32", "registerFactor", 1000)));
+        Poll poll = h.polls.getFirst();
+        poll.callback().handle(registers(poll.request(), 345, 12));
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "total")), eq(QuantityType.valueOf("12345 kWh")));
+        String description = String.valueOf(h.getThing().getStatusInfo().getDescription());
+        assertTrue(description.contains("wrong: registerFactor needs dataType uint32 or uint64"), description);
+
+        h.handleCommand(new ChannelUID(THING_UID, "total"), QuantityType.valueOf("20.5 MWh"));
+        Write write = h.writes.getFirst();
+        assertEquals(500, write.register(0));
+        assertEquals(20, write.register(1));
+    }
+
     private static void command(RecordingHandler h, String channel, String command) {
         h.handleCommand(new ChannelUID(THING_UID, channel), switch (command) {
             case "ON", "OFF" -> OnOffType.valueOf(command);
