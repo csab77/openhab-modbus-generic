@@ -13,6 +13,7 @@
 package org.openhab.binding.modbus.generic.internal;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,6 +27,7 @@ import org.openhab.core.thing.type.DynamicStateDescriptionProvider;
 import org.openhab.core.types.StateDescription;
 import org.openhab.core.types.StateDescriptionFragment;
 import org.openhab.core.types.StateDescriptionFragmentBuilder;
+import org.openhab.core.types.StateOption;
 import org.osgi.service.component.annotations.Component;
 
 /**
@@ -74,8 +76,9 @@ public class GenericStateDescriptionProvider implements DynamicStateDescriptionP
         if (step != null) {
             builder.withStep(step);
         }
-        if (!own.getOptions().isEmpty()) {
-            builder.withOptions(own.getOptions());
+        List<StateOption> options = own.getOptions();
+        if (options != null && !options.isEmpty()) {
+            builder.withOptions(options);
         }
         return builder.build().toStateDescription();
     }
