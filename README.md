@@ -82,6 +82,7 @@ All channel types except `generic-timestamp` share these parameters:
 | `minValue`          | decimal |         | Lowest value a command may write, after `scale` and `offset` and in `unitOfMeasurement`. If empty, no limit. |
 | `maxValue`          | decimal |         | Highest value a command may write, like `minValue`. |
 | `step`              | decimal |         | Commands are rounded to a multiple of `step`, counted from `minValue` or 0, in the same units. If empty, no rounding. |
+| `options`           | text    |         | Values with a meaning, e.g. `1=Standby,3=Comfort`, after `scale` and `offset`, see [Options](#options). |
 | `verify`            | boolean | false   | Read the register again after a write.                                                                                           |
 | `block`             | text    |         | Name of a read block. Channels with the same name are read together, `none` reads the channel alone.                             |
 
@@ -115,6 +116,25 @@ If a channel uses a part of a register (`bit`, or `dataType` `int8` and `uint8`)
 If that read fails, nothing is written.
 Writes of a Thing are sent one after the other, so channels that share a register can be commanded at the same time.
 A change that the device or another Modbus client makes between that read and the write is lost.
+
+### Options
+
+Devices often code a mode or state as a number.
+`options` names these numbers, separated by commas, as `value=label`:
+
+```yaml
+operating-mode:
+  type: generic-number
+  config: { address: 1500, dataType: uint16, write: on-change, options: "1=Standby,3=Comfort,4=Eco,5=DHW" }
+operating-mode-text:
+  type: generic-string
+  config: { address: 1500, dataType: uint16, options: "1=Standby,3=Comfort,4=Eco,5=DHW" }
+```
+
+- A `generic-number` channel keeps the number as its state; the UI shows the labels, e.g. in a list to pick from.
+- A `generic-string` channel has the label as its state, or the number if it has no label.
+- Commands may only write one of the values. A `String` command can also name the label, so the string channel takes `Comfort` as a command.
+- Values are compared after `scale` and `offset`. Use options only on channels without `unitOfMeasurement`, because the UI compares the labels with the state as text.
 
 ### Different Registers for State and Command
 
