@@ -5,22 +5,16 @@ It covers the registers of the openHAB Stiebel Eltron binding (thing type `stieb
 
 | File                     | Content                                                     |
 |--------------------------|-------------------------------------------------------------|
-| `stiebel-eltron-wpm.yaml` | Thing with 57 channels                                      |
-| `stiebel-eltron-wpm.js`   | Rules for the energy totals and SG Ready (JavaScript Scripting) |
+| `stiebel-eltron-wpm.yaml` | Thing with 51 channels                                      |
+| `stiebel-eltron-wpm.js`   | Rules for SG Ready (JavaScript Scripting)                   |
 
 ## Setup
 
 1. A Modbus TCP bridge to the ISG: port 502, unit id 1. Change `bridge` in the YAML file to its UID.
 2. Copy `stiebel-eltron-wpm.yaml` to `conf/things/` (or create the Thing and its channels in the UI with the same settings).
-3. Create items for the channels you need. The rules expect the item names `WPgen_<channel id with _ instead of ->`, e.g. `WPgen_production_heat_total_kwh`, and these items without channel:
+3. Create items for the channels you need. The rules expect the item names `WPgen_<channel id with _ instead of ->`, e.g. `WPgen_sg_ready_input1`, and this item without channel:
 
    ```java
-   Number:Energy WPgen_production_heat_total       "Heat total [%.0f kWh]"
-   Number:Energy WPgen_production_water_total      "Hot water heat total [%.0f kWh]"
-   Number:Energy WPgen_production_nhz_heat_total   "Booster heat for heating total [%.0f kWh]"
-   Number:Energy WPgen_production_nhz_water_total  "Booster heat for hot water total [%.0f kWh]"
-   Number:Energy WPgen_consumption_heat_total      "Consumption heating total [%.0f kWh]"
-   Number:Energy WPgen_consumption_water_total     "Consumption hot water total [%.0f kWh]"
    Number        WPgen_sg_ready_input_lines        "SG Ready state [%d]"
    ```
 
@@ -39,11 +33,12 @@ Older controllers (WPM 2, WPMi) use other registers; use a template for them ins
 
 | Stiebel Eltron binding                | Here                                                                                                 |
 |---------------------------------------|------------------------------------------------------------------------------------------------------|
-| Energy totals in one channel          | Two channels (`…-kwh` 0..999 and `…-mwh`); the rule posts their sum to `WPgen_<name>` in kWh.        |
 | `sg-ready-input-lines` (read)         | The rule shows -1 (no lines), 0 (SG Ready off) or 1..4 from `sg-ready-on-off-switch` and the two lines. |
 | `sg-ready-input-lines` (command 1..4) | The rule writes the two lines 4001/4002. Other values are refused.                                   |
 
 The rules also calculate once when they are loaded, because unchanged values are posted again only every 10 minutes.
+
+The energy totals need no rule: the device splits each one into a kWh part (0..999) and an MWh part in neighbouring registers, and `registerFactor: 1000` reads both as one value in kWh.
 
 ## Other Differences
 

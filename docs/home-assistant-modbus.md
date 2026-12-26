@@ -41,7 +41,7 @@ Checked against the Home Assistant documentation of December 2026.
 | `swap`                  | `swap`                | Same values: `none`, `byte`, `word`, `word_byte`.                                                  |
 | `scale`, `offset`       | `scale`, `offset`     | Same formula: `value * scale + offset`.                                                            |
 | `precision`             | `precision`           | Or a state pattern on the item.                                                                    |
-| `nan_value`             | `nanValue`            | Write it as a quoted hex string, e.g. `"0x8000"`. The channel becomes `UNDEF`.                     |
+| `nan_value`             | `nanValue`            | Write it as a quoted hex string, e.g. `"0x8000"`. The channel becomes `UNDEF`. This binding also takes a list, e.g. `"0x8000,0x9000"`. |
 | `unit_of_measurement`   | `unitOfMeasurement`   | Makes the item a `Number:<dimension>`.                                                             |
 | `device_class`          | item dimension        | `temperature` → `Temperature`, `power` → `Power`, `energy` → `Energy`, `voltage` → `ElectricPotential`, `current` → `ElectricCurrent`, `frequency` → `Frequency`, `pressure` → `Pressure`, `battery` and `humidity` → `Dimensionless`. Semantic tags go on the item. |
 | `state_class`           | none                  | Decided by persistence, not by the channel.                                                         |
@@ -71,8 +71,8 @@ All three are written the same way in Home Assistant and become a `generic-switc
 These are composite entities in Home Assistant. Split them into channels:
 
 - Current temperature: a read-only `generic-number` with `scale`, `offset` and `unitOfMeasurement`.
-- `target_temp_register`: a `generic-number` with `write: always`. `min_temp` and `max_temp` become `minValue` and `maxValue`, `temp_step` goes on the item.
-- `hvac_mode_register`, `fan_mode_register`, `swing_mode_register`: a `generic-number` with `write: always`. Map the numbers to text with a MAP profile or the item's command and state options.
+- `target_temp_register`: a `generic-number` with `write: always`. `min_temp`, `max_temp` and `temp_step` become `minValue`, `maxValue` and `step`.
+- `hvac_mode_register`, `fan_mode_register`, `swing_mode_register`: a `generic-number` with `write: always`. Map the numbers to text with `options`, e.g. `options: "0=Off,1=Heat,2=Cool"` from `hvac_mode_values`.
 - `hvac_onoff_register`: a `generic-switch` with `commandOn` and `commandOff` from `hvac_on_value` and `hvac_off_value`.
 - Covers: a `generic-switch` with `commandOn`/`commandOff` for open and close, or a `generic-rollershutter` if the device takes a position from 0 to 100.
 

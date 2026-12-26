@@ -67,10 +67,11 @@ All channel types except `generic-timestamp` share these parameters:
 | `scale`             | decimal | 1       | Factor applied to the raw value.                                                                                                 |
 | `offset`            | decimal | 0       | Added after scaling.                                                                                                             |
 | `precision`         | integer |         | Number of decimals.                                                                                                              |
-| `nanValue`          | text    |         | Raw value that means "no value", e.g. `0x8000`; the channel becomes `UNDEF`. With `bit`, the value of these bits, or of the whole register if it does not fit into them.|
+| `nanValue`          | text    |         | Raw values that mean "no value", separated by commas, e.g. `0x8000` or `0x8000,0x9000`; the channel becomes `UNDEF`. With `bit`, the value of these bits, or of the whole register if it does not fit into them.|
 | `unitOfMeasurement` | text    |         | Unit of the value, e.g. `W`, `kWh`, `°C`, `%`.                                                                                   |
 | `count`             | integer |         | Number of registers for `string`, at most 125.                                                                                   |
 | `bit`               | integer |         | Lowest bit that the channel uses, `0` is the least significant bit. If empty, the channel uses the whole value.                  |
+| `registerFactor`    | integer |         | For `uint32` and `uint64`: weight of each register relative to the next one, see [Counters Split into Parts](#counters-split-into-parts). If empty, 65536. |
 | `bitLength`         | integer | 1       | Number of bits starting at `bit`, an unsigned number.                                                                            |
 | `commandOn`         | decimal |         | Raw value written for `ON`. If empty, `1`.                                                                                       |
 | `commandOff`        | decimal |         | Raw value written for `OFF`. If empty, `0`.                                                                                      |
@@ -81,6 +82,8 @@ All channel types except `generic-timestamp` share these parameters:
 | `expectAvailable`   | boolean | false   | Report it if the device has no value for this channel (`nanValue`). |
 | `minValue`          | decimal |         | Lowest value a command may write, after `scale` and `offset` and in `unitOfMeasurement`. If empty, no limit. |
 | `maxValue`          | decimal |         | Highest value a command may write, like `minValue`. |
+| `step`              | decimal |         | Commands are rounded to a multiple of `step`, counted from `minValue` or 0, in the same units. If empty, no rounding. |
+| `options`           | text    |         | Values with a meaning, e.g. `1=Standby,3=Comfort`, after `scale` and `offset`, see [Options](#options). |
 | `verify`            | boolean | false   | Read the register again after a write.                                                                                           |
 | `block`             | text    |         | Name of a read block. Channels with the same name are read together, `none` reads the channel alone.                             |
 
@@ -98,6 +101,22 @@ Devices often pack several values into one register, for example status flags, o
 
 A `nanValue` that does not fit into these bits, such as `0x8000` for a single bit, is compared with the whole register, because devices usually mark a register without a value as a whole.
 
+### Counters Split into Parts
+
+Some devices split a large counter into neighbouring registers with a decimal factor, for example kWh from 0 to 999 in one register and MWh in the next.
+`registerFactor` reads them as one value: each register counts `registerFactor` times the next one, instead of 65536 for a normal `uint32`.
+`swap: word` says that the lower part comes first, as for any `uint32`:
+
+```yaml
+heat-total:
+  type: generic-number
+  config: { inputType: input, address: 3501, dataType: uint32, swap: word, registerFactor: 1000, unitOfMeasurement: kWh }
+```
+
+With 345 in register 3501 and 12 in register 3502, the channel shows 12345 kWh.
+Both registers come from the same read, so the value never jumps by 1000 when the lower part rolls over.
+A `nanValue` is compared with both registers together, e.g. `0x80008000`.
+
 ### Writing
 
 A channel is writable if `write` is not `never`, and `inputType` is `holding` or `coil`.
@@ -106,12 +125,33 @@ With `only`, the channel takes commands but never gets a state from the device.
 If a command cannot be written, the item gets the last known value of the device again.
 `minValue` and `maxValue` protect the device from wrong values, for example a set point of 80 °C instead of 8.0 °C: a command outside them is not written, logged as a warning and counted as a write error.
 They are compared after unit conversion, so `22 °C` and `71.6 °F` are both checked against a limit in `°C`; values read from the device are not limited.
+`step` rounds a command to a value that the device accepts, for example `step: 0.5` turns `21.3 °C` into `21.5 °C`; rounding happens before the limits are checked.
+`minValue`, `maxValue` and `step` also set the range and step of sliders in the UI.
 
 Modbus can only write complete registers.
 If a channel uses a part of a register (`bit`, or `dataType` `int8` and `uint8`), the binding also reads the register just before writing and keeps all other bits.
 If that read fails, nothing is written.
 Writes of a Thing are sent one after the other, so channels that share a register can be commanded at the same time.
 A change that the device or another Modbus client makes between that read and the write is lost.
+
+### Options
+
+Devices often code a mode or state as a number.
+`options` names these numbers, separated by commas, as `value=label`:
+
+```yaml
+operating-mode:
+  type: generic-number
+  config: { address: 1500, dataType: uint16, write: on-change, options: "1=Standby,3=Comfort,4=Eco,5=DHW" }
+operating-mode-text:
+  type: generic-string
+  config: { address: 1500, dataType: uint16, options: "1=Standby,3=Comfort,4=Eco,5=DHW" }
+```
+
+- A `generic-number` channel keeps the number as its state; the UI shows the labels, e.g. in a list to pick from.
+- A `generic-string` channel has the label as its state, or the number if it has no label.
+- Commands may only write one of the values. A `String` command can also name the label, so the string channel takes `Comfort` as a command.
+- Values are compared after `scale` and `offset`. Use options only on channels without `unitOfMeasurement`, because the UI compares the labels with the state as text.
 
 ### Different Registers for State and Command
 
@@ -158,6 +198,7 @@ outdoor-temperature:
   config: { inputType: input, address: 506, dataType: int16, scale: 0.1, unitOfMeasurement: "°C", nanValue: "0x8000", expectAvailable: true }
 ```
 
+Templates are in [templates/](templates/); [Writing a Device Template](docs/writing-templates.md) explains how to make one, and `schema/template.schema.json` lets editors and `schema/validate.py` check it.
 A configuration of the Home Assistant Modbus integration can be converted into a template with [Porting a Home Assistant Modbus Configuration](docs/home-assistant-modbus.md).
 
 ### Statistics

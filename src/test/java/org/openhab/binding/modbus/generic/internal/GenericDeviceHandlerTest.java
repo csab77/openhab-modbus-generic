@@ -57,6 +57,7 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.OpenClosedType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.thing.Bridge;
@@ -73,6 +74,7 @@ import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.StateDescriptionFragment;
 import org.openhab.core.types.UnDefType;
 
 /**
@@ -421,6 +423,95 @@ class GenericDeviceHandlerTest {
         assertEquals(100, h.writes.get(1).register(0));
     }
 
+    @Test
+    void roundsCommandsToTheStep() {
+        RecordingHandler h = start(Map.of(),
+                channel("setpoint", "number", Map.of("address", 400, "scale", new BigDecimal("0.1"), "unitOfMeasurement",
+                        "°C", "minValue", 10, "maxValue", 30, "step", new BigDecimal("0.5"), "write", "always")));
+        ChannelUID uid = new ChannelUID(THING_UID, "setpoint");
+        h.handleCommand(uid, QuantityType.valueOf("21.3 °C"));
+        h.handleCommand(uid, QuantityType.valueOf("30.2 °C"));
+        h.writes.getFirst().succeed();
+        waitFor(() -> h.writes.size() == 2);
+        assertEquals(215, h.writes.getFirst().register(0));
+        assertEquals(300, h.writes.get(1).register(0));
+    }
+
+    @Test
+    void stepCountsFromMinValue() {
+        RegisterConfig rc = new RegisterConfig();
+        rc.step = new BigDecimal("5");
+        rc.minValue = new BigDecimal("2");
+        assertEquals(new BigDecimal("12"), GenericDeviceHandler.roundToStep(rc, new BigDecimal("13.4")));
+        rc.minValue = null;
+        assertEquals(0, new BigDecimal("15").compareTo(GenericDeviceHandler.roundToStep(rc, new BigDecimal("13.4"))));
+        StateDescriptionFragment fragment = GenericDeviceHandler.stateDescription(rc);
+        assertNotNull(fragment);
+        assertEquals(new BigDecimal("5"), fragment.getStep());
+        assertNull(fragment.getMinimum());
+        assertNull(GenericDeviceHandler.stateDescription(new RegisterConfig()));
+    }
+
+    @Test
+    void rejectsAStepBelowZero() {
+        RecordingHandler h = start(Map.of(), channel("a", "number", Map.of("address", 1, "step", -1)));
+        String description = String.valueOf(h.getThing().getStatusInfo().getDescription());
+        assertTrue(description.contains("step must be above 0"), description);
+    }
+
+    @Test
+    void optionsLabelValuesAndLimitCommands() {
+        String options = "1=Standby, 3=Comfort, 4=Eco, 5";
+        RecordingHandler h = start(Map.of(),
+                channel("mode", "number", Map.of("address", 1, "write", "always", "options", options)),
+                channel("text", "string", Map.of("address", 1, "write", "always", "options", options)));
+        Poll poll = h.polls.getFirst();
+        poll.callback().handle(registers(poll.request(), 3));
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "mode")), eq(new DecimalType(3)));
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "text")), eq(new StringType("Comfort")));
+
+        command(h, "mode", "2");
+        h.handleCommand(new ChannelUID(THING_UID, "text"), new StringType("Party"));
+        assertTrue(h.writes.isEmpty());
+
+        h.handleCommand(new ChannelUID(THING_UID, "text"), new StringType("eco"));
+        command(h, "mode", "5");
+        h.writes.getFirst().succeed();
+        waitFor(() -> h.writes.size() == 2);
+        assertEquals(4, h.writes.getFirst().register(0));
+        assertEquals(5, h.writes.get(1).register(0));
+    }
+
+    @Test
+    void parsesOptions() {
+        Map<BigDecimal, String> options = GenericDeviceHandler.parseOptions("0=Off, 1.50 = Half ,10");
+        assertEquals(List.of("Off", "Half", "10"), List.copyOf(options.values()));
+        assertEquals("Half", options.get(new BigDecimal("1.5")));
+        assertThrows(IllegalArgumentException.class, () -> GenericDeviceHandler.parseOptions("on=1"));
+        assertThrows(IllegalArgumentException.class, () -> GenericDeviceHandler.parseOptions("1=a,1.0=b"));
+        StateDescriptionFragment fragment = GenericDeviceHandler.stateDescription(new RegisterConfig(), options);
+        assertNotNull(fragment);
+        assertEquals("10", fragment.getOptions().get(2).getValue());
+    }
+
+    @Test
+    void combinesRegistersWithAFactor() {
+        RecordingHandler h = start(Map.of(),
+                channel("total", "number", Map.of("address", 1, "dataType", "uint32", "swap", "word", "registerFactor",
+                        1000, "unitOfMeasurement", "kWh", "write", "always")),
+                channel("wrong", "number", Map.of("address", 5, "dataType", "int32", "registerFactor", 1000)));
+        Poll poll = h.polls.getFirst();
+        poll.callback().handle(registers(poll.request(), 345, 12));
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "total")), eq(QuantityType.valueOf("12345 kWh")));
+        String description = String.valueOf(h.getThing().getStatusInfo().getDescription());
+        assertTrue(description.contains("wrong: registerFactor needs dataType uint32 or uint64"), description);
+
+        h.handleCommand(new ChannelUID(THING_UID, "total"), QuantityType.valueOf("20.5 MWh"));
+        Write write = h.writes.getFirst();
+        assertEquals(500, write.register(0));
+        assertEquals(20, write.register(1));
+    }
+
     private static void command(RecordingHandler h, String channel, String command) {
         h.handleCommand(new ChannelUID(THING_UID, channel), switch (command) {
             case "ON", "OFF" -> OnOffType.valueOf(command);
@@ -609,6 +700,20 @@ class GenericDeviceHandlerTest {
         verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "stage1")), eq(UnDefType.UNDEF));
         verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "stage2")), eq(OpenClosedType.OPEN));
         verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "top")), eq(UnDefType.UNDEF));
+    }
+
+    @Test
+    void nanValueTakesSeveralValues() {
+        RecordingHandler h = start(Map.of(),
+                channel("a", "number", Map.of("address", 1, "nanValue", "0x8000, 0x9000")),
+                channel("b", "number", Map.of("address", 2, "nanValue", "0x8000, 0x9000")),
+                channel("c", "number", Map.of("address", 3, "nanValue", "0x8000, 0x9000")));
+        Poll poll = h.polls.getFirst();
+        poll.callback().handle(registers(poll.request(), 0x8000, 0x9000, 215));
+
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "a")), eq(UnDefType.UNDEF));
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "b")), eq(UnDefType.UNDEF));
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "c")), eq(new DecimalType(215)));
     }
 
     @Test

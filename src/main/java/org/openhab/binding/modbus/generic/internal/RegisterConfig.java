@@ -36,13 +36,18 @@ public class RegisterConfig {
     public BigDecimal scale = BigDecimal.ONE;
     public BigDecimal offset = BigDecimal.ZERO;
     public @Nullable Integer precision;
-    /** Raw value that the device sends for "no value", reported as UNDEF. */
+    /** Raw values that the device sends for "no value", separated by commas, reported as UNDEF. */
     public @Nullable String nanValue;
     public @Nullable String unitOfMeasurement;
     /** Register count of a string. */
     public @Nullable Integer count;
     /** Lowest bit of the value that the channel uses, 0 = least significant; null means the whole value. */
     public @Nullable Integer bit;
+    /**
+     * Weight of each register relative to the next one for {@code uint32} and {@code uint64}, e.g. 1000 if the
+     * device splits a counter into MWh and kWh. Null means 65536, a normal binary number.
+     */
+    public @Nullable Integer registerFactor;
     /** Number of bits starting at {@link #bit}, an unsigned number. */
     public int bitLength = 1;
     /** Raw value written for ON; null means 1. */
@@ -69,6 +74,17 @@ public class RegisterConfig {
     public @Nullable BigDecimal minValue;
     /** Highest value that a command may write, see {@link #minValue}. */
     public @Nullable BigDecimal maxValue;
+    /**
+     * Commands are rounded to a multiple of this value, counted from {@link #minValue} or 0, in the same units as
+     * {@link #minValue}. Null means no rounding.
+     */
+    public @Nullable BigDecimal step;
+    /**
+     * Values with a meaning, e.g. {@code 1=Standby,3=Comfort}, after {@link #scale} and {@link #offset}. A number
+     * channel shows the labels in the UI, a string channel shows the label as its state. Commands may only write these
+     * values, also given as a label. Null means any value.
+     */
+    public @Nullable String options;
     /** Read the value back after a successful write. */
     public boolean verify = false;
     /** A name forces channels into one request, {@code none} forces a request of its own. */

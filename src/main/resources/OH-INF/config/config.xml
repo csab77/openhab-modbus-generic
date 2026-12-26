@@ -149,7 +149,7 @@
 		</parameter>
 		<parameter name="nanValue" type="text">
 			<label>NaN Value</label>
-			<description>Raw value that means "no value", e.g. 0x8000. Reported as UNDEF.</description>
+			<description>Raw values that mean "no value", separated by commas, e.g. 0x8000 or 0x8000,0x9000. Reported as UNDEF.</description>
 		</parameter>
 		<parameter name="unitOfMeasurement" type="text">
 			<label>Unit</label>
@@ -162,6 +162,12 @@
 			<label>Bit</label>
 			<description>Lowest bit of the value that the channel uses, 0 is the least significant bit. Empty means the whole
 				value.</description>
+		</parameter>
+		<parameter name="registerFactor" type="integer" min="2" max="65536">
+			<advanced>true</advanced>
+			<label>Register Factor</label>
+			<description>For uint32 and uint64: weight of each register relative to the next one, e.g. 1000 if the device splits a
+				counter into MWh and kWh. Empty means 65536, a normal binary number.</description>
 		</parameter>
 		<parameter name="bitLength" type="integer" min="1" max="64">
 			<label>Number of Bits</label>
@@ -223,6 +229,19 @@
 			<label>Highest Value to Write</label>
 			<description>A command above this value is not written. After scale and offset, in the unit of the channel. Empty
 				means no limit.</description>
+		</parameter>
+		<parameter name="step" type="decimal">
+			<advanced>true</advanced>
+			<label>Step</label>
+			<description>Commands are rounded to a multiple of this value, counted from the lowest value to write or 0. After
+				scale and offset, in the unit of the channel. Empty means no rounding.</description>
+		</parameter>
+		<parameter name="options" type="text">
+			<advanced>true</advanced>
+			<label>Options</label>
+			<description>Values with a meaning, e.g. 1=Standby,3=Comfort, after scale and offset. A number channel shows the
+				labels, a string channel shows the label as its state. Commands may only write these values. Empty means any
+				value.</description>
 		</parameter>
 		<parameter name="verify" type="boolean">
 			<label>Verify after Write</label>

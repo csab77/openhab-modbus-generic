@@ -16,10 +16,12 @@ import static org.openhab.binding.modbus.generic.internal.GenericBindingConstant
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -81,6 +83,9 @@ import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.StateDescriptionFragment;
+import org.openhab.core.types.StateDescriptionFragmentBuilder;
+import org.openhab.core.types.StateOption;
 import org.openhab.core.types.UnDefType;
 import org.openhab.core.types.util.UnitUtils;
 import org.slf4j.Logger;
@@ -175,7 +180,7 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
      */
     record ChannelInfo(ChannelUID uid, Kind kind, RegisterConfig cfg, String inputType, int start, int length,
             DataType type, Swap swap, @Nullable BitField bits, long intervalMs, @Nullable Unit<?> unit,
-            WriteMode writeMode) {
+            WriteMode writeMode, Map<BigDecimal, String> options) {
 
         /** The part of the registers that belongs to this channel, or null if it fills them. */
         @Nullable
@@ -293,8 +298,15 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
     private final AtomicLong writesSkipped = new AtomicLong();
     private final AtomicLong writeErrors = new AtomicLong();
 
+    private final @Nullable GenericStateDescriptionProvider stateDescriptions;
+
     public GenericDeviceHandler(Thing thing) {
+        this(thing, null);
+    }
+
+    public GenericDeviceHandler(Thing thing, @Nullable GenericStateDescriptionProvider stateDescriptions) {
         super(thing);
+        this.stateDescriptions = stateDescriptions;
     }
 
     @Override
@@ -372,7 +384,7 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
             throw new IllegalArgumentException("unsupported item type " + itemType);
         }
         Configuration parameters = new Configuration(channel.getConfiguration());
-        for (String text : List.of("nanValue", "block", "expect")) {
+        for (String text : List.of("nanValue", "block", "expect", "options")) {
             if (parameters.get(text) instanceof BigDecimal number) {
                 parameters.put(text, number.toPlainString());
             }
@@ -435,6 +447,10 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
             verifyJobs.clear();
         }
         writeQueue.close();
+        GenericStateDescriptionProvider descriptions = stateDescriptions;
+        if (descriptions != null) {
+            descriptions.removeThing(thing.getUID());
+        }
         lastState.clear();
         lastStateTime.clear();
         unexpected.clear();
@@ -565,6 +581,12 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
             logger.debug("{}: ignoring invalid channels: {}", thing.getUID(), newPlan.configErrors);
         }
         logger.debug("{}: {} blocks: {}", thing.getUID(), blocks.size(), blocks);
+        GenericStateDescriptionProvider descriptions = stateDescriptions;
+        if (descriptions != null) {
+            descriptions.removeThing(thing.getUID());
+            newPlan.channels.values().forEach(ci -> descriptions.set(ci.uid(),
+                    stateDescription(ci.cfg(), ci.kind() == Kind.STRING ? Map.of() : ci.options())));
+        }
         // a new or edited item has no value yet, although the channel may be polled for a long time
         newPlan.channels.values().forEach(ci -> repeatState(ci.uid()));
         // channels that are not polled get their first value
@@ -614,10 +636,28 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
                 throw new IllegalArgumentException("unknown unit " + unitText);
             }
         }
+        Integer factor = rc.registerFactor;
+        if (factor != null) {
+            if (type != DataType.UINT32 && type != DataType.UINT64) {
+                throw new IllegalArgumentException("registerFactor needs dataType uint32 or uint64");
+            }
+            if (factor < 2 || factor > 0x10000 || rc.bit != null) {
+                throw new IllegalArgumentException("registerFactor must be 2 to 65536, without bit");
+            }
+        }
+        BigDecimal step = rc.step;
+        if (step != null && step.signum() <= 0) {
+            throw new IllegalArgumentException("step must be above 0");
+        }
+        BigDecimal min = rc.minValue;
+        BigDecimal max = rc.maxValue;
+        if (min != null && max != null && min.compareTo(max) > 0) {
+            throw new IllegalArgumentException("minValue is above maxValue");
+        }
         return new ChannelInfo(ch.getUID(), kind, rc, inputType, start, length, type,
                 Swap.parse(swap != null && !swap.isBlank() ? swap : cfg.swap),
                 BlockPlanner.isBitType(inputType) ? null : bitField(rc, type),
-                writeMode == WriteMode.ONLY ? 0 : intervalMs, unit, writeMode);
+                writeMode == WriteMode.ONLY ? 0 : intervalMs, unit, writeMode, parseOptions(rc.options));
     }
 
     private static long millis(BigDecimal seconds) {
@@ -708,15 +748,16 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
         } else {
             byte[] b = valueBytes(ci, blockStart, result);
             String nan = rc.nanValue;
-            if (nan != null && !nan.isBlank() && isNan(b, ci.ownBits(), nan)) {
+            if (nan != null && !nan.isBlank() && isNan(b, ci.ownBits(), nan.split(","))) {
                 return UnDefType.UNDEF;
             }
             if (ci.type() == DataType.STRING) {
                 return new StringType(ValueCodec.decodeString(b));
             }
             BitField bits = ci.bits();
+            Integer factor = rc.registerFactor;
             rawValue = bits != null ? new BigDecimal(ValueCodec.decodeBits(b, bits))
-                    : ValueCodec.decodeRaw(b, ci.type());
+                    : factor != null ? ValueCodec.decodeWithFactor(b, factor) : ValueCodec.decodeRaw(b, ci.type());
         }
         BigDecimal value = ValueCodec.scale(rawValue, rc.scale, rc.offset, rc.precision);
         Unit<?> unit = ci.unit();
@@ -724,7 +765,8 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
             case SWITCH -> OnOffType.from(isOn(rc, rawValue));
             case CONTACT -> isOn(rc, rawValue) ? OpenClosedType.OPEN : OpenClosedType.CLOSED;
             case DIMMER, ROLLERSHUTTER -> new PercentType(value);
-            case STRING -> new StringType(value.toPlainString());
+            case STRING -> new StringType(
+                    Objects.requireNonNullElse(ci.options().get(value.stripTrailingZeros()), value.toPlainString()));
             case NUMBER -> unit != null ? new QuantityType<>(value, unit) : new DecimalType(value);
         };
     }
@@ -738,10 +780,19 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
     }
 
     /**
-     * Compares {@code nanValue} with the part of the registers that the channel uses. A value that does not fit into
+     * Compares one value of {@code nanValue} with the part of the registers that the channel uses. A value that does not fit into
      * that part, e.g. {@code 0x8000} for a single bit, is compared with all registers of the channel instead, because
      * devices mark a register that has no value as a whole.
      */
+    private static boolean isNan(byte[] b, @Nullable BitField part, String[] nans) {
+        for (String nan : nans) {
+            if (!nan.isBlank() && isNan(b, part, nan)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean isNan(byte[] b, @Nullable BitField part, String nan) {
         BitField whole = new BitField(0, b.length * 8);
         BitField used = part != null ? part : whole;
@@ -1005,7 +1056,9 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
                     return onChange && Arrays.equals(current, updated) ? null : registerWrite(ci, updated);
                 }, null));
             } else {
-                byte[] value = ValueCodec.encodeRaw(raw, ci.type());
+                Integer factor = ci.cfg().registerFactor;
+                byte[] value = factor != null ? ValueCodec.encodeWithFactor(raw, factor, ci.length())
+                        : ValueCodec.encodeRaw(raw, ci.type());
                 ModbusWriteRequestBlueprint write = registerWrite(ci, value);
                 queue.add(onChange
                         ? () -> readThenWrite(p, ci, queue,
@@ -1135,7 +1188,9 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
         }
         BigDecimal value;
         Unit<?> unit = ci.unit();
-        if (command instanceof QuantityType<?> quantity) {
+        if (command instanceof StringType text && !ci.options().isEmpty()) {
+            value = optionValue(ci.options(), text.toFullString());
+        } else if (command instanceof QuantityType<?> quantity) {
             value = (unit != null ? toUnit(quantity, unit) : quantity).toBigDecimal();
         } else if (command instanceof DecimalType decimal) {
             value = decimal.toBigDecimal();
@@ -1145,8 +1200,93 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
         } else {
             throw new IllegalArgumentException("unsupported command type " + command.getClass().getSimpleName());
         }
+        value = roundToStep(rc, value);
         checkLimits(rc, value);
+        if (!ci.options().isEmpty() && !ci.options().containsKey(value.stripTrailingZeros())) {
+            throw new IllegalArgumentException(value.toPlainString() + " is not in options");
+        }
         return ValueCodec.unscale(value, rc.scale, rc.offset);
+    }
+
+    /**
+     * Parses {@code options}, e.g. {@code 1=Standby,3=Comfort}. A value without label is its own label.
+     *
+     * @return the labels by value without trailing zeros, in the configured order
+     * @throws IllegalArgumentException if a value is not a number or appears twice
+     */
+    static Map<BigDecimal, String> parseOptions(@Nullable String options) {
+        Map<BigDecimal, String> result = new LinkedHashMap<>();
+        if (options == null || options.isBlank()) {
+            return result;
+        }
+        for (String entry : options.split(",")) {
+            int eq = entry.indexOf('=');
+            String valueText = (eq < 0 ? entry : entry.substring(0, eq)).trim();
+            BigDecimal value;
+            try {
+                value = new BigDecimal(valueText).stripTrailingZeros();
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("option " + entry.trim() + " does not start with a number", e);
+            }
+            String label = eq < 0 ? value.toPlainString() : entry.substring(eq + 1).trim();
+            if (result.put(value, label.isEmpty() ? value.toPlainString() : label) != null) {
+                throw new IllegalArgumentException("option " + valueText + " appears twice");
+            }
+        }
+        return result;
+    }
+
+    /** Finds the value of an option by its label, ignoring case, or by its value. */
+    private static BigDecimal optionValue(Map<BigDecimal, String> options, String text) {
+        String t = text.trim();
+        for (Map.Entry<BigDecimal, String> e : options.entrySet()) {
+            if (e.getValue().equalsIgnoreCase(t)) {
+                return e.getKey();
+            }
+        }
+        try {
+            return new BigDecimal(t);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(t + " is not in options", e);
+        }
+    }
+
+    /** Rounds a value to the nearest multiple of {@code step}, counted from {@code minValue} or 0. */
+    static BigDecimal roundToStep(RegisterConfig rc, BigDecimal value) {
+        BigDecimal step = rc.step;
+        if (step == null) {
+            return value;
+        }
+        BigDecimal base = Objects.requireNonNullElse(rc.minValue, BigDecimal.ZERO);
+        BigDecimal steps = value.subtract(base).divide(step, 0, RoundingMode.HALF_UP);
+        return base.add(steps.multiply(step)).stripTrailingZeros();
+    }
+
+    /** The limits and step for the UI, or null if the channel has none. */
+    static @Nullable StateDescriptionFragment stateDescription(RegisterConfig rc) {
+        return stateDescription(rc, Map.of());
+    }
+
+    /** The limits, step and options for the UI, or null if the channel has none. */
+    static @Nullable StateDescriptionFragment stateDescription(RegisterConfig rc, Map<BigDecimal, String> options) {
+        if (rc.minValue == null && rc.maxValue == null && rc.step == null && options.isEmpty()) {
+            return null;
+        }
+        StateDescriptionFragmentBuilder builder = StateDescriptionFragmentBuilder.create();
+        options.forEach((value, label) -> builder.withOption(new StateOption(value.toPlainString(), label)));
+        BigDecimal min = rc.minValue;
+        if (min != null) {
+            builder.withMinimum(min);
+        }
+        BigDecimal max = rc.maxValue;
+        if (max != null) {
+            builder.withMaximum(max);
+        }
+        BigDecimal step = rc.step;
+        if (step != null) {
+            builder.withStep(step);
+        }
+        return builder.build();
     }
 
     /** Rejects a value outside {@code minValue} and {@code maxValue}. */

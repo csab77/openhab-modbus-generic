@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../schema/template.schema.json
 # Schneider PowerTag energy sensors and Acti9 Smartlink breakers behind a Modbus TCP gateway (e.g. EcoStruxure Panel Server)
 # Registers from the Schneider manuals (Smartlink: DOCA0004EN), 0-based addresses.
 # All devices share one bridge: port 502, one Thing per device with its own unit id (slave).
