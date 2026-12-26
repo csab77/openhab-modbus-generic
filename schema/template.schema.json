@@ -1,0 +1,393 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/robd3/openhab-modbus-generic/main/schema/template.schema.json",
+  "title": "openHAB YAML file with modbus:generic Things (device template)",
+  "description": "Checks the modbus:generic Things of an openHAB YAML configuration file. Other Things are only checked for their basic structure.",
+  "type": "object",
+  "required": [
+    "version",
+    "things"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "things": {
+      "type": "object",
+      "patternProperties": {
+        "^modbus:generic:[A-Za-z0-9_-]+$": {
+          "type": "object",
+          "required": [
+            "channels"
+          ],
+          "properties": {
+            "bridge": {
+              "type": "string",
+              "pattern": "^modbus:(tcp|serial):[A-Za-z0-9_-]+$"
+            },
+            "label": {
+              "type": "string"
+            },
+            "location": {
+              "type": "string"
+            },
+            "config": {
+              "type": "object",
+              "properties": {
+                "slave": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 247,
+                  "description": "Unit ID; if empty, the bridge's ID."
+                },
+                "scanInterval": {
+                  "type": "number",
+                  "minimum": 0,
+                  "default": 30
+                },
+                "addressing": {
+                  "enum": [
+                    0,
+                    1
+                  ],
+                  "default": 0,
+                  "description": "0: protocol address (as in Home Assistant), 1: register number from a data sheet."
+                },
+                "swap": {
+                  "enum": [
+                    "none",
+                    "byte",
+                    "word",
+                    "word_byte"
+                  ],
+                  "default": "none"
+                },
+                "blocks": {
+                  "enum": [
+                    "auto",
+                    "manual",
+                    "off"
+                  ],
+                  "default": "auto"
+                },
+                "maxBlockRegisters": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 125,
+                  "default": 120
+                },
+                "maxGap": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 0
+                },
+                "adaptive": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "maxTries": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 3
+                },
+                "writeMaxTries": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "writeMultiple": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "errorPolicy": {
+                  "enum": [
+                    "undef",
+                    "keepLast"
+                  ],
+                  "default": "undef"
+                },
+                "updateUnchangedInterval": {
+                  "type": "number",
+                  "minimum": 0,
+                  "default": 600
+                }
+              },
+              "additionalProperties": false
+            },
+            "channels": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "generic-number",
+                      "generic-switch",
+                      "generic-contact",
+                      "generic-dimmer",
+                      "generic-rollershutter",
+                      "generic-string",
+                      "generic-timestamp"
+                    ]
+                  },
+                  "itemType": {
+                    "enum": [
+                      "Number",
+                      "Switch",
+                      "Contact",
+                      "Dimmer",
+                      "Rollershutter",
+                      "String"
+                    ]
+                  },
+                  "itemDimension": {
+                    "type": "string",
+                    "description": "Dimension of a Number item, must fit unitOfMeasurement, e.g. Power, Temperature."
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "config": {
+                    "type": "object"
+                  }
+                },
+                "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "itemType"
+                    ]
+                  }
+                ],
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "type": {
+                          "const": "generic-timestamp"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "config": {
+                          "type": "object",
+                          "properties": {
+                            "channel": {
+                              "type": "string",
+                              "description": "ID of the other channel."
+                            },
+                            "event": {
+                              "enum": [
+                                "read-success",
+                                "read-error",
+                                "write-success",
+                                "write-error"
+                              ],
+                              "default": "read-success"
+                            }
+                          },
+                          "required": [
+                            "channel"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "else": {
+                      "properties": {
+                        "config": {
+                          "type": "object",
+                          "properties": {
+                            "inputType": {
+                              "enum": [
+                                "holding",
+                                "input",
+                                "coil",
+                                "discrete_input"
+                              ],
+                              "default": "holding",
+                              "description": "Register table."
+                            },
+                            "address": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Register address, interpreted according to the Thing's addressing (0: protocol address, 1: register number)."
+                            },
+                            "dataType": {
+                              "enum": [
+                                "int8",
+                                "uint8",
+                                "int16",
+                                "uint16",
+                                "int32",
+                                "uint32",
+                                "int64",
+                                "uint64",
+                                "float16",
+                                "float32",
+                                "float64",
+                                "string"
+                              ],
+                              "default": "int16"
+                            },
+                            "swap": {
+                              "enum": [
+                                "none",
+                                "byte",
+                                "word",
+                                "word_byte"
+                              ],
+                              "description": "Overrides the Thing's swap."
+                            },
+                            "scale": {
+                              "type": "number",
+                              "default": 1,
+                              "description": "Factor applied to the raw value: value = raw * scale + offset."
+                            },
+                            "offset": {
+                              "type": "number",
+                              "default": 0
+                            },
+                            "precision": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Number of decimals."
+                            },
+                            "nanValue": {
+                              "type": [
+                                "string",
+                                "integer"
+                              ],
+                              "description": "Raw values that mean 'no value', separated by commas, e.g. \"0x8000\" or \"0x8000,0x9000\". Quote hex values."
+                            },
+                            "unitOfMeasurement": {
+                              "type": "string",
+                              "description": "Unit of the scaled value, e.g. W, kWh, °C, %."
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 125,
+                              "description": "Number of registers of a string."
+                            },
+                            "bit": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 63,
+                              "description": "Lowest bit of the value that the channel uses, 0 = least significant."
+                            },
+                            "bitLength": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "default": 1,
+                              "description": "Number of bits starting at bit."
+                            },
+                            "commandOn": {
+                              "type": "number",
+                              "description": "Raw value written for ON. Default 1."
+                            },
+                            "commandOff": {
+                              "type": "number",
+                              "description": "Raw value written for OFF. Default 0."
+                            },
+                            "stateOn": {
+                              "type": "number",
+                              "description": "Raw value read as ON or OPEN."
+                            },
+                            "scanInterval": {
+                              "type": "number",
+                              "minimum": 0,
+                              "description": "Poll interval in seconds, overrides the Thing's value. 0: only at start and on REFRESH."
+                            },
+                            "write": {
+                              "enum": [
+                                "never",
+                                "always",
+                                "on-change",
+                                "only"
+                              ],
+                              "default": "never"
+                            },
+                            "minValue": {
+                              "type": "number",
+                              "description": "Lowest value a command may write, after scale and offset, in unitOfMeasurement."
+                            },
+                            "maxValue": {
+                              "type": "number",
+                              "description": "Highest value a command may write, after scale and offset, in unitOfMeasurement."
+                            },
+                            "step": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "description": "Commands are rounded to a multiple of step, counted from minValue or 0."
+                            },
+                            "options": {
+                              "type": "string",
+                              "description": "Values with a meaning, e.g. \"1=Standby,3=Comfort\", after scale and offset."
+                            },
+                            "expect": {
+                              "type": [
+                                "string",
+                                "number"
+                              ],
+                              "description": "Values of a fitting device, separated by commas, after scale and offset and without unit."
+                            },
+                            "expectAvailable": {
+                              "type": "boolean",
+                              "default": false,
+                              "description": "Report it if the device has no value for this channel."
+                            },
+                            "verify": {
+                              "type": "boolean",
+                              "default": false,
+                              "description": "Read the value back after a write."
+                            },
+                            "block": {
+                              "type": "string",
+                              "description": "Name of a read block; channels with the same name are read together, none reads the channel alone."
+                            }
+                          },
+                          "required": [
+                            "address"
+                          ],
+                          "additionalProperties": false,
+                          "dependentRequired": {
+                            "bitLength": [
+                              "bit"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "config"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": {
+        "type": "object"
+      }
+    }
+  },
+  "additionalProperties": true
+}

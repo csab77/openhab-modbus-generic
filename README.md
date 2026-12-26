@@ -181,6 +181,7 @@ outdoor-temperature:
   config: { inputType: input, address: 506, dataType: int16, scale: 0.1, unitOfMeasurement: "°C", nanValue: "0x8000", expectAvailable: true }
 ```
 
+Templates are in [templates/](templates/); [Writing a Device Template](docs/writing-templates.md) explains how to make one, and `schema/template.schema.json` lets editors and `schema/validate.py` check it.
 A configuration of the Home Assistant Modbus integration can be converted into a template with [Porting a Home Assistant Modbus Configuration](docs/home-assistant-modbus.md).
 
 ### Statistics

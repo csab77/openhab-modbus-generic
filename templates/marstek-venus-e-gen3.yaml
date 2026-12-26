@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../schema/template.schema.json
 # Marstek Venus E Gen 3 – device template for the Modbus Generic Binding (prototype)
 # Source: https://modbusconnect.com/configurations/marstek-venus-e-gen3 (community data, not all registers verified)
 # plus the legacy registers 32104 (SOC) and 32202 (power) used by the existing setup.

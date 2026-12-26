@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../schema/template.schema.json
 # Stiebel Eltron heat pumps with WPM3, WPM3i or WPMsystem controller and ISG (Modbus TCP)
 # Registers from the openHAB Stiebel Eltron binding (thing type stiebeleltron-heatpump-allwpm) and the
 # Stiebel Eltron Modbus manual. 0-based addresses, unit id 1, port 502.
