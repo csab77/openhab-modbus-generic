@@ -62,6 +62,13 @@ public class RegisterConfig {
     public @Nullable String expect;
     /** Report it in the Thing status if the device has no value, see {@link #nanValue}. */
     public boolean expectAvailable = false;
+    /**
+     * Lowest value that a command may write, after {@link #scale} and {@link #offset} and in
+     * {@link #unitOfMeasurement}; a command below it is not written. Null means no limit.
+     */
+    public @Nullable BigDecimal minValue;
+    /** Highest value that a command may write, see {@link #minValue}. */
+    public @Nullable BigDecimal maxValue;
     /** Read the value back after a successful write. */
     public boolean verify = false;
     /** A name forces channels into one request, {@code none} forces a request of its own. */

@@ -79,6 +79,8 @@ All channel types except `generic-timestamp` share these parameters:
 | `write`             | text    | never   | `never`, `always`, `on-change`, `only` (see [Writing](#writing)).                                                                |
 | `expect`            | text    |         | Values of a fitting device, separated by commas, after `scale` and `offset` and without unit, see [Device Templates](#device-templates). |
 | `expectAvailable`   | boolean | false   | Report it if the device has no value for this channel (`nanValue`). |
+| `minValue`          | decimal |         | Lowest value a command may write, after `scale` and `offset` and in `unitOfMeasurement`. If empty, no limit. |
+| `maxValue`          | decimal |         | Highest value a command may write, like `minValue`. |
 | `verify`            | boolean | false   | Read the register again after a write.                                                                                           |
 | `block`             | text    |         | Name of a read block. Channels with the same name are read together, `none` reads the channel alone.                             |
 
@@ -102,6 +104,8 @@ A channel is writable if `write` is not `never`, and `inputType` is `holding` or
 With `on-change`, the binding reads the channel just before writing and does not write a value that the device already holds.
 With `only`, the channel takes commands but never gets a state from the device.
 If a command cannot be written, the item gets the last known value of the device again.
+`minValue` and `maxValue` protect the device from wrong values, for example a set point of 80 °C instead of 8.0 °C: a command outside them is not written, logged as a warning and counted as a write error.
+They are compared after unit conversion, so `22 °C` and `71.6 °F` are both checked against a limit in `°C`; values read from the device are not limited.
 
 Modbus can only write complete registers.
 If a channel uses a part of a register (`bit`, or `dataType` `int8` and `uint8`), the binding also reads the register just before writing and keeps all other bits.
