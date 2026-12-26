@@ -57,6 +57,7 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.OpenClosedType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.thing.Bridge;
@@ -456,6 +457,41 @@ class GenericDeviceHandlerTest {
         RecordingHandler h = start(Map.of(), channel("a", "number", Map.of("address", 1, "step", -1)));
         String description = String.valueOf(h.getThing().getStatusInfo().getDescription());
         assertTrue(description.contains("step must be above 0"), description);
+    }
+
+    @Test
+    void optionsLabelValuesAndLimitCommands() {
+        String options = "1=Standby, 3=Comfort, 4=Eco, 5";
+        RecordingHandler h = start(Map.of(),
+                channel("mode", "number", Map.of("address", 1, "write", "always", "options", options)),
+                channel("text", "string", Map.of("address", 1, "write", "always", "options", options)));
+        Poll poll = h.polls.getFirst();
+        poll.callback().handle(registers(poll.request(), 3));
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "mode")), eq(new DecimalType(3)));
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "text")), eq(new StringType("Comfort")));
+
+        command(h, "mode", "2");
+        h.handleCommand(new ChannelUID(THING_UID, "text"), new StringType("Party"));
+        assertTrue(h.writes.isEmpty());
+
+        h.handleCommand(new ChannelUID(THING_UID, "text"), new StringType("eco"));
+        command(h, "mode", "5");
+        h.writes.getFirst().succeed();
+        waitFor(() -> h.writes.size() == 2);
+        assertEquals(4, h.writes.getFirst().register(0));
+        assertEquals(5, h.writes.get(1).register(0));
+    }
+
+    @Test
+    void parsesOptions() {
+        Map<BigDecimal, String> options = GenericDeviceHandler.parseOptions("0=Off, 1.50 = Half ,10");
+        assertEquals(List.of("Off", "Half", "10"), List.copyOf(options.values()));
+        assertEquals("Half", options.get(new BigDecimal("1.5")));
+        assertThrows(IllegalArgumentException.class, () -> GenericDeviceHandler.parseOptions("on=1"));
+        assertThrows(IllegalArgumentException.class, () -> GenericDeviceHandler.parseOptions("1=a,1.0=b"));
+        StateDescriptionFragment fragment = GenericDeviceHandler.stateDescription(new RegisterConfig(), options);
+        assertNotNull(fragment);
+        assertEquals("10", fragment.getOptions().get(2).getValue());
     }
 
     private static void command(RecordingHandler h, String channel, String command) {

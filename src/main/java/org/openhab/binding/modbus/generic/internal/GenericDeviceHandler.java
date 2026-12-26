@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -84,6 +85,7 @@ import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.StateDescriptionFragment;
 import org.openhab.core.types.StateDescriptionFragmentBuilder;
+import org.openhab.core.types.StateOption;
 import org.openhab.core.types.UnDefType;
 import org.openhab.core.types.util.UnitUtils;
 import org.slf4j.Logger;
@@ -178,7 +180,7 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
      */
     record ChannelInfo(ChannelUID uid, Kind kind, RegisterConfig cfg, String inputType, int start, int length,
             DataType type, Swap swap, @Nullable BitField bits, long intervalMs, @Nullable Unit<?> unit,
-            WriteMode writeMode) {
+            WriteMode writeMode, Map<BigDecimal, String> options) {
 
         /** The part of the registers that belongs to this channel, or null if it fills them. */
         @Nullable
@@ -382,7 +384,7 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
             throw new IllegalArgumentException("unsupported item type " + itemType);
         }
         Configuration parameters = new Configuration(channel.getConfiguration());
-        for (String text : List.of("nanValue", "block", "expect")) {
+        for (String text : List.of("nanValue", "block", "expect", "options")) {
             if (parameters.get(text) instanceof BigDecimal number) {
                 parameters.put(text, number.toPlainString());
             }
@@ -582,7 +584,8 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
         GenericStateDescriptionProvider descriptions = stateDescriptions;
         if (descriptions != null) {
             descriptions.removeThing(thing.getUID());
-            newPlan.channels.values().forEach(ci -> descriptions.set(ci.uid(), stateDescription(ci.cfg())));
+            newPlan.channels.values().forEach(ci -> descriptions.set(ci.uid(),
+                    stateDescription(ci.cfg(), ci.kind() == Kind.STRING ? Map.of() : ci.options())));
         }
         // a new or edited item has no value yet, although the channel may be polled for a long time
         newPlan.channels.values().forEach(ci -> repeatState(ci.uid()));
@@ -645,7 +648,7 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
         return new ChannelInfo(ch.getUID(), kind, rc, inputType, start, length, type,
                 Swap.parse(swap != null && !swap.isBlank() ? swap : cfg.swap),
                 BlockPlanner.isBitType(inputType) ? null : bitField(rc, type),
-                writeMode == WriteMode.ONLY ? 0 : intervalMs, unit, writeMode);
+                writeMode == WriteMode.ONLY ? 0 : intervalMs, unit, writeMode, parseOptions(rc.options));
     }
 
     private static long millis(BigDecimal seconds) {
@@ -752,7 +755,8 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
             case SWITCH -> OnOffType.from(isOn(rc, rawValue));
             case CONTACT -> isOn(rc, rawValue) ? OpenClosedType.OPEN : OpenClosedType.CLOSED;
             case DIMMER, ROLLERSHUTTER -> new PercentType(value);
-            case STRING -> new StringType(value.toPlainString());
+            case STRING -> new StringType(
+                    Objects.requireNonNullElse(ci.options().get(value.stripTrailingZeros()), value.toPlainString()));
             case NUMBER -> unit != null ? new QuantityType<>(value, unit) : new DecimalType(value);
         };
     }
@@ -1172,7 +1176,9 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
         }
         BigDecimal value;
         Unit<?> unit = ci.unit();
-        if (command instanceof QuantityType<?> quantity) {
+        if (command instanceof StringType text && !ci.options().isEmpty()) {
+            value = optionValue(ci.options(), text.toFullString());
+        } else if (command instanceof QuantityType<?> quantity) {
             value = (unit != null ? toUnit(quantity, unit) : quantity).toBigDecimal();
         } else if (command instanceof DecimalType decimal) {
             value = decimal.toBigDecimal();
@@ -1184,7 +1190,53 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
         }
         value = roundToStep(rc, value);
         checkLimits(rc, value);
+        if (!ci.options().isEmpty() && !ci.options().containsKey(value.stripTrailingZeros())) {
+            throw new IllegalArgumentException(value.toPlainString() + " is not in options");
+        }
         return ValueCodec.unscale(value, rc.scale, rc.offset);
+    }
+
+    /**
+     * Parses {@code options}, e.g. {@code 1=Standby,3=Comfort}. A value without label is its own label.
+     *
+     * @return the labels by value without trailing zeros, in the configured order
+     * @throws IllegalArgumentException if a value is not a number or appears twice
+     */
+    static Map<BigDecimal, String> parseOptions(@Nullable String options) {
+        Map<BigDecimal, String> result = new LinkedHashMap<>();
+        if (options == null || options.isBlank()) {
+            return result;
+        }
+        for (String entry : options.split(",")) {
+            int eq = entry.indexOf('=');
+            String valueText = (eq < 0 ? entry : entry.substring(0, eq)).trim();
+            BigDecimal value;
+            try {
+                value = new BigDecimal(valueText).stripTrailingZeros();
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("option " + entry.trim() + " does not start with a number", e);
+            }
+            String label = eq < 0 ? value.toPlainString() : entry.substring(eq + 1).trim();
+            if (result.put(value, label.isEmpty() ? value.toPlainString() : label) != null) {
+                throw new IllegalArgumentException("option " + valueText + " appears twice");
+            }
+        }
+        return result;
+    }
+
+    /** Finds the value of an option by its label, ignoring case, or by its value. */
+    private static BigDecimal optionValue(Map<BigDecimal, String> options, String text) {
+        String t = text.trim();
+        for (Map.Entry<BigDecimal, String> e : options.entrySet()) {
+            if (e.getValue().equalsIgnoreCase(t)) {
+                return e.getKey();
+            }
+        }
+        try {
+            return new BigDecimal(t);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(t + " is not in options", e);
+        }
     }
 
     /** Rounds a value to the nearest multiple of {@code step}, counted from {@code minValue} or 0. */
@@ -1200,10 +1252,16 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
 
     /** The limits and step for the UI, or null if the channel has none. */
     static @Nullable StateDescriptionFragment stateDescription(RegisterConfig rc) {
-        if (rc.minValue == null && rc.maxValue == null && rc.step == null) {
+        return stateDescription(rc, Map.of());
+    }
+
+    /** The limits, step and options for the UI, or null if the channel has none. */
+    static @Nullable StateDescriptionFragment stateDescription(RegisterConfig rc, Map<BigDecimal, String> options) {
+        if (rc.minValue == null && rc.maxValue == null && rc.step == null && options.isEmpty()) {
             return null;
         }
         StateDescriptionFragmentBuilder builder = StateDescriptionFragmentBuilder.create();
+        options.forEach((value, label) -> builder.withOption(new StateOption(value.toPlainString(), label)));
         BigDecimal min = rc.minValue;
         if (min != null) {
             builder.withMinimum(min);
