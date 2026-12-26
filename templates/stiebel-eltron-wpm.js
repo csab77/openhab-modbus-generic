@@ -1,27 +1,11 @@
 // Stiebel Eltron WPM with the Modbus Generic Binding: what the binding does not do by itself.
 // Copy to conf/automation/js/. Item names follow templates/stiebel-eltron-wpm.yaml with prefix WPgen_.
 const P = 'WPgen_';
-const TOTALS = ['production_heat_total', 'production_water_total', 'production_nhz_heat_total',
-  'production_nhz_water_total', 'consumption_heat_total', 'consumption_water_total'];
 
 function num(name) {
   const s = items.getItem(name).state;
   return (s === 'NULL' || s === 'UNDEF') ? null : parseFloat(s);
 }
-
-// Energy totals: the device holds kWh (0..999) and MWh in two registers.
-function updateTotal(t) {
-  const kwh = num(P + t + '_kwh');
-  const mwh = items.getItem(P + t + '_mwh').quantityState;
-  if (kwh === null || mwh === null) return;
-  items.getItem(P + t).postUpdate((mwh.toUnit('kWh').float + kwh).toFixed(0) + ' kWh');
-}
-rules.JSRule({
-  name: 'Stiebel Eltron (generic): energy totals',
-  triggers: TOTALS.flatMap(t => [triggers.ItemStateUpdateTrigger(P + t + '_kwh'), triggers.ItemStateUpdateTrigger(P + t + '_mwh')]),
-  execute: (event) => updateTotal(event.itemName.slice(P.length).replace(/_(kwh|mwh)$/, '')),
-  id: 'stiebel-generic-energy-totals'
-});
 
 // SG Ready: show the operating state 1..4 from the two input lines, 0 = SG Ready off, -1 = no lines.
 function inputLines() {
@@ -60,5 +44,4 @@ rules.JSRule({
 });
 
 // The binding posts unchanged values only every few minutes, so calculate once at start.
-TOTALS.forEach(updateTotal);
 items.getItem(P + 'sg_ready_input_lines').postUpdate(inputLines());

@@ -71,6 +71,7 @@ All channel types except `generic-timestamp` share these parameters:
 | `unitOfMeasurement` | text    |         | Unit of the value, e.g. `W`, `kWh`, `°C`, `%`.                                                                                   |
 | `count`             | integer |         | Number of registers for `string`, at most 125.                                                                                   |
 | `bit`               | integer |         | Lowest bit that the channel uses, `0` is the least significant bit. If empty, the channel uses the whole value.                  |
+| `registerFactor`    | integer |         | For `uint32` and `uint64`: weight of each register relative to the next one, see [Counters Split into Parts](#counters-split-into-parts). If empty, 65536. |
 | `bitLength`         | integer | 1       | Number of bits starting at `bit`, an unsigned number.                                                                            |
 | `commandOn`         | decimal |         | Raw value written for `ON`. If empty, `1`.                                                                                       |
 | `commandOff`        | decimal |         | Raw value written for `OFF`. If empty, `0`.                                                                                      |
@@ -99,6 +100,22 @@ Devices often pack several values into one register, for example status flags, o
 | the low byte                    | 0     | 8           |
 
 A `nanValue` that does not fit into these bits, such as `0x8000` for a single bit, is compared with the whole register, because devices usually mark a register without a value as a whole.
+
+### Counters Split into Parts
+
+Some devices split a large counter into neighbouring registers with a decimal factor, for example kWh from 0 to 999 in one register and MWh in the next.
+`registerFactor` reads them as one value: each register counts `registerFactor` times the next one, instead of 65536 for a normal `uint32`.
+`swap: word` says that the lower part comes first, as for any `uint32`:
+
+```yaml
+heat-total:
+  type: generic-number
+  config: { inputType: input, address: 3501, dataType: uint32, swap: word, registerFactor: 1000, unitOfMeasurement: kWh }
+```
+
+With 345 in register 3501 and 12 in register 3502, the channel shows 12345 kWh.
+Both registers come from the same read, so the value never jumps by 1000 when the lower part rolls over.
+A `nanValue` is compared with both registers together, e.g. `0x80008000`.
 
 ### Writing
 

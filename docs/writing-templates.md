@@ -42,6 +42,7 @@ For each register:
 | Signed / unsigned, 16 / 32 bit, float | `dataType`; two registers with low word first need `swap: word`          |
 | Factor 10 or "0.1 °C"                 | `scale: 0.1`; writing uses the inverse automatically                     |
 | "Value 0x8000 if not available"       | `nanValue: "0x8000"`, several values separated by commas                 |
+| Counter split into kWh and MWh (or similar) | `dataType: uint32`, `registerFactor: 1000`, `swap: word` if the lower part comes first |
 | Bit-coded status                      | One `generic-contact` or `generic-switch` per bit with `bit`              |
 | Coded values (1 = Standby, 3 = Comfort) | `options: "1=Standby,3=Comfort"`                                       |
 | Min / max / step for set values       | `minValue`, `maxValue`, `step`                                           |

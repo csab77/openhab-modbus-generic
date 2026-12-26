@@ -101,4 +101,15 @@ class ValueCodecTest {
         byte[] b = { 'V', 'N', 'S', 'E', '3', '-', '0', 0, 6, 7 };
         assertEquals("VNSE3-0", ValueCodec.decodeString(b));
     }
+
+    @Test
+    void registerFactor() {
+        assertEquals(new BigDecimal(12345), ValueCodec.decodeWithFactor(new byte[] { 0, 12, 1, 89 }, 1000));
+        assertArrayEquals(new byte[] { 0, 12, 1, 89 }, ValueCodec.encodeWithFactor(new BigDecimal(12345), 1000, 2));
+        assertEquals(new BigDecimal(1_002_003),
+                ValueCodec.decodeWithFactor(ValueCodec.encodeWithFactor(new BigDecimal(1_002_003), 1000, 3), 1000));
+        assertThrows(IllegalArgumentException.class,
+                () -> ValueCodec.encodeWithFactor(new BigDecimal(1000 * 65536), 1000, 2));
+        assertThrows(IllegalArgumentException.class, () -> ValueCodec.encodeWithFactor(new BigDecimal(-1), 1000, 2));
+    }
 }

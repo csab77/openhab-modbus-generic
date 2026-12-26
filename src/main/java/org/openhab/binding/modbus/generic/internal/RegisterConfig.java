@@ -43,6 +43,11 @@ public class RegisterConfig {
     public @Nullable Integer count;
     /** Lowest bit of the value that the channel uses, 0 = least significant; null means the whole value. */
     public @Nullable Integer bit;
+    /**
+     * Weight of each register relative to the next one for {@code uint32} and {@code uint64}, e.g. 1000 if the
+     * device splits a counter into MWh and kWh. Null means 65536, a normal binary number.
+     */
+    public @Nullable Integer registerFactor;
     /** Number of bits starting at {@link #bit}, an unsigned number. */
     public int bitLength = 1;
     /** Raw value written for ON; null means 1. */

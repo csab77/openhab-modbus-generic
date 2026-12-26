@@ -257,6 +257,41 @@ final class ValueCodec {
         return bb.array();
     }
 
+    /**
+     * Combines registers that each count {@code factor} times the next one, e.g. MWh and kWh with factor 1000.
+     *
+     * @param b big-endian bytes, the register with the highest weight first (after swap)
+     */
+    static BigDecimal decodeWithFactor(byte[] b, int factor) {
+        BigInteger f = BigInteger.valueOf(factor);
+        BigInteger value = BigInteger.ZERO;
+        for (int i = 0; i + 1 < b.length; i += 2) {
+            value = value.multiply(f).add(BigInteger.valueOf(((b[i] & 0xff) << 8) | (b[i + 1] & 0xff)));
+        }
+        return new BigDecimal(value);
+    }
+
+    /**
+     * Splits a raw value into registers that each count {@code factor} times the next one, see
+     * {@link #decodeWithFactor}.
+     *
+     * @throws IllegalArgumentException if the value is negative or too large for the registers
+     */
+    static byte[] encodeWithFactor(BigDecimal raw, int factor, int registers) {
+        BigInteger f = BigInteger.valueOf(factor);
+        BigInteger max = f.pow(registers - 1).multiply(BigInteger.valueOf(0x10000)).subtract(BigInteger.ONE);
+        BigInteger rest = checkRange(raw, BigInteger.ZERO, max);
+        byte[] b = new byte[registers * 2];
+        for (int i = registers - 1; i >= 0; i--) {
+            BigInteger[] qr = i > 0 ? rest.divideAndRemainder(f) : new BigInteger[] { BigInteger.ZERO, rest };
+            int word = qr[1].intValue();
+            b[2 * i] = (byte) (word >> 8);
+            b[2 * i + 1] = (byte) word;
+            rest = qr[0];
+        }
+        return b;
+    }
+
     /** Extracts a bit field as an unsigned number from big-endian bytes. */
     static BigInteger decodeBits(byte[] b, BitField bits) {
         return rawUnsigned(b).shiftRight(bits.offset()).and(bits.mask());

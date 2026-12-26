@@ -636,6 +636,15 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
                 throw new IllegalArgumentException("unknown unit " + unitText);
             }
         }
+        Integer factor = rc.registerFactor;
+        if (factor != null) {
+            if (type != DataType.UINT32 && type != DataType.UINT64) {
+                throw new IllegalArgumentException("registerFactor needs dataType uint32 or uint64");
+            }
+            if (factor < 2 || factor > 0x10000 || rc.bit != null) {
+                throw new IllegalArgumentException("registerFactor must be 2 to 65536, without bit");
+            }
+        }
         BigDecimal step = rc.step;
         if (step != null && step.signum() <= 0) {
             throw new IllegalArgumentException("step must be above 0");
@@ -746,8 +755,9 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
                 return new StringType(ValueCodec.decodeString(b));
             }
             BitField bits = ci.bits();
+            Integer factor = rc.registerFactor;
             rawValue = bits != null ? new BigDecimal(ValueCodec.decodeBits(b, bits))
-                    : ValueCodec.decodeRaw(b, ci.type());
+                    : factor != null ? ValueCodec.decodeWithFactor(b, factor) : ValueCodec.decodeRaw(b, ci.type());
         }
         BigDecimal value = ValueCodec.scale(rawValue, rc.scale, rc.offset, rc.precision);
         Unit<?> unit = ci.unit();
@@ -1046,7 +1056,9 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
                     return onChange && Arrays.equals(current, updated) ? null : registerWrite(ci, updated);
                 }, null));
             } else {
-                byte[] value = ValueCodec.encodeRaw(raw, ci.type());
+                Integer factor = ci.cfg().registerFactor;
+                byte[] value = factor != null ? ValueCodec.encodeWithFactor(raw, factor, ci.length())
+                        : ValueCodec.encodeRaw(raw, ci.type());
                 ModbusWriteRequestBlueprint write = registerWrite(ci, value);
                 queue.add(onChange
                         ? () -> readThenWrite(p, ci, queue,

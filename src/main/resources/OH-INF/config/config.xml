@@ -163,6 +163,12 @@
 			<description>Lowest bit of the value that the channel uses, 0 is the least significant bit. Empty means the whole
 				value.</description>
 		</parameter>
+		<parameter name="registerFactor" type="integer" min="2" max="65536">
+			<advanced>true</advanced>
+			<label>Register Factor</label>
+			<description>For uint32 and uint64: weight of each register relative to the next one, e.g. 1000 if the device splits a
+				counter into MWh and kWh. Empty means 65536, a normal binary number.</description>
+		</parameter>
 		<parameter name="bitLength" type="integer" min="1" max="64">
 			<label>Number of Bits</label>
 			<description>Number of bits that the channel uses, starting at the bit above, read as an unsigned number.</description>
