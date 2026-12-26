@@ -41,7 +41,7 @@ Checked against the Home Assistant documentation of December 2026.
 | `swap`                  | `swap`                | Same values: `none`, `byte`, `word`, `word_byte`.                                                  |
 | `scale`, `offset`       | `scale`, `offset`     | Same formula: `value * scale + offset`.                                                            |
 | `precision`             | `precision`           | Or a state pattern on the item.                                                                    |
-| `nan_value`             | `nanValue`            | Write it as a quoted hex string, e.g. `"0x8000"`. The channel becomes `UNDEF`.                     |
+| `nan_value`             | `nanValue`            | Write it as a quoted hex string, e.g. `"0x8000"`. The channel becomes `UNDEF`. This binding also takes a list, e.g. `"0x8000,0x9000"`. |
 | `unit_of_measurement`   | `unitOfMeasurement`   | Makes the item a `Number:<dimension>`.                                                             |
 | `device_class`          | item dimension        | `temperature` → `Temperature`, `power` → `Power`, `energy` → `Energy`, `voltage` → `ElectricPotential`, `current` → `ElectricCurrent`, `frequency` → `Frequency`, `pressure` → `Pressure`, `battery` and `humidity` → `Dimensionless`. Semantic tags go on the item. |
 | `state_class`           | none                  | Decided by persistence, not by the channel.                                                         |

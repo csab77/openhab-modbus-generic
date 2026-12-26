@@ -649,6 +649,20 @@ class GenericDeviceHandlerTest {
     }
 
     @Test
+    void nanValueTakesSeveralValues() {
+        RecordingHandler h = start(Map.of(),
+                channel("a", "number", Map.of("address", 1, "nanValue", "0x8000, 0x9000")),
+                channel("b", "number", Map.of("address", 2, "nanValue", "0x8000, 0x9000")),
+                channel("c", "number", Map.of("address", 3, "nanValue", "0x8000, 0x9000")));
+        Poll poll = h.polls.getFirst();
+        poll.callback().handle(registers(poll.request(), 0x8000, 0x9000, 215));
+
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "a")), eq(UnDefType.UNDEF));
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "b")), eq(UnDefType.UNDEF));
+        verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, "c")), eq(new DecimalType(215)));
+    }
+
+    @Test
     void waitsForTheBridge() {
         Bridge bridge = mock(Bridge.class);
         when(bridge.getStatus()).thenReturn(ThingStatus.OFFLINE);
