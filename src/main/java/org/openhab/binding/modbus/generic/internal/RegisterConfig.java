@@ -36,7 +36,7 @@ public class RegisterConfig {
     public BigDecimal scale = BigDecimal.ONE;
     public BigDecimal offset = BigDecimal.ZERO;
     public @Nullable Integer precision;
-    /** Raw value that the device sends for "no value", reported as UNDEF. */
+    /** Raw values that the device sends for "no value", separated by commas, reported as UNDEF. */
     public @Nullable String nanValue;
     public @Nullable String unitOfMeasurement;
     /** Register count of a string. */

@@ -149,7 +149,7 @@
 		</parameter>
 		<parameter name="nanValue" type="text">
 			<label>NaN Value</label>
-			<description>Raw value that means "no value", e.g. 0x8000. Reported as UNDEF.</description>
+			<description>Raw values that mean "no value", separated by commas, e.g. 0x8000 or 0x8000,0x9000. Reported as UNDEF.</description>
 		</parameter>
 		<parameter name="unitOfMeasurement" type="text">
 			<label>Unit</label>
