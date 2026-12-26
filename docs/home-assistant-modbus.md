@@ -71,7 +71,7 @@ All three are written the same way in Home Assistant and become a `generic-switc
 These are composite entities in Home Assistant. Split them into channels:
 
 - Current temperature: a read-only `generic-number` with `scale`, `offset` and `unitOfMeasurement`.
-- `target_temp_register`: a `generic-number` with `write: always`. `min_temp` and `max_temp` become `minValue` and `maxValue`, `temp_step` goes on the item.
+- `target_temp_register`: a `generic-number` with `write: always`. `min_temp`, `max_temp` and `temp_step` become `minValue`, `maxValue` and `step`.
 - `hvac_mode_register`, `fan_mode_register`, `swing_mode_register`: a `generic-number` with `write: always`. Map the numbers to text with a MAP profile or the item's command and state options.
 - `hvac_onoff_register`: a `generic-switch` with `commandOn` and `commandOff` from `hvac_on_value` and `hvac_off_value`.
 - Covers: a `generic-switch` with `commandOn`/`commandOff` for open and close, or a `generic-rollershutter` if the device takes a position from 0 to 100.

@@ -73,6 +73,7 @@ import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.StateDescriptionFragment;
 import org.openhab.core.types.UnDefType;
 
 /**
@@ -419,6 +420,42 @@ class GenericDeviceHandlerTest {
         waitFor(() -> h.writes.size() == 2);
         assertEquals(305, h.writes.getFirst().register(0));
         assertEquals(100, h.writes.get(1).register(0));
+    }
+
+    @Test
+    void roundsCommandsToTheStep() {
+        RecordingHandler h = start(Map.of(),
+                channel("setpoint", "number", Map.of("address", 400, "scale", new BigDecimal("0.1"), "unitOfMeasurement",
+                        "°C", "minValue", 10, "maxValue", 30, "step", new BigDecimal("0.5"), "write", "always")));
+        ChannelUID uid = new ChannelUID(THING_UID, "setpoint");
+        h.handleCommand(uid, QuantityType.valueOf("21.3 °C"));
+        h.handleCommand(uid, QuantityType.valueOf("30.2 °C"));
+        h.writes.getFirst().succeed();
+        waitFor(() -> h.writes.size() == 2);
+        assertEquals(215, h.writes.getFirst().register(0));
+        assertEquals(300, h.writes.get(1).register(0));
+    }
+
+    @Test
+    void stepCountsFromMinValue() {
+        RegisterConfig rc = new RegisterConfig();
+        rc.step = new BigDecimal("5");
+        rc.minValue = new BigDecimal("2");
+        assertEquals(new BigDecimal("12"), GenericDeviceHandler.roundToStep(rc, new BigDecimal("13.4")));
+        rc.minValue = null;
+        assertEquals(0, new BigDecimal("15").compareTo(GenericDeviceHandler.roundToStep(rc, new BigDecimal("13.4"))));
+        StateDescriptionFragment fragment = GenericDeviceHandler.stateDescription(rc);
+        assertNotNull(fragment);
+        assertEquals(new BigDecimal("5"), fragment.getStep());
+        assertNull(fragment.getMinimum());
+        assertNull(GenericDeviceHandler.stateDescription(new RegisterConfig()));
+    }
+
+    @Test
+    void rejectsAStepBelowZero() {
+        RecordingHandler h = start(Map.of(), channel("a", "number", Map.of("address", 1, "step", -1)));
+        String description = String.valueOf(h.getThing().getStatusInfo().getDescription());
+        assertTrue(description.contains("step must be above 0"), description);
     }
 
     private static void command(RecordingHandler h, String channel, String command) {
