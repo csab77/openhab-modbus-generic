@@ -401,6 +401,26 @@ class GenericDeviceHandlerTest {
         assertEquals(300, h.oneTimePolls.getFirst().request().getReference());
     }
 
+    @Test
+    void rejectsCommandsOutsideTheLimits() {
+        RecordingHandler h = start(Map.of(),
+                channel("setpoint", "number",
+                        Map.of("address", 400, "scale", new BigDecimal("0.1"), "unitOfMeasurement", "°C", "minValue",
+                                10, "maxValue", new BigDecimal("30.5"), "write", "always")));
+        ChannelUID uid = new ChannelUID(THING_UID, "setpoint");
+        h.handleCommand(uid, QuantityType.valueOf("80 °C"));
+        h.handleCommand(uid, QuantityType.valueOf("9.9 °C"));
+        h.handleCommand(uid, QuantityType.valueOf("100 °F"));
+        assertTrue(h.writes.isEmpty());
+
+        h.handleCommand(uid, QuantityType.valueOf("30.5 °C"));
+        h.handleCommand(uid, QuantityType.valueOf("50 °F"));
+        h.writes.getFirst().succeed();
+        waitFor(() -> h.writes.size() == 2);
+        assertEquals(305, h.writes.getFirst().register(0));
+        assertEquals(100, h.writes.get(1).register(0));
+    }
+
     private static void command(RecordingHandler h, String channel, String command) {
         h.handleCommand(new ChannelUID(THING_UID, channel), switch (command) {
             case "ON", "OFF" -> OnOffType.valueOf(command);

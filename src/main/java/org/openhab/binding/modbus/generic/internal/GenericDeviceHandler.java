@@ -1145,7 +1145,20 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
         } else {
             throw new IllegalArgumentException("unsupported command type " + command.getClass().getSimpleName());
         }
+        checkLimits(rc, value);
         return ValueCodec.unscale(value, rc.scale, rc.offset);
+    }
+
+    /** Rejects a value outside {@code minValue} and {@code maxValue}. */
+    static void checkLimits(RegisterConfig rc, BigDecimal value) {
+        BigDecimal min = rc.minValue;
+        BigDecimal max = rc.maxValue;
+        if (min != null && value.compareTo(min) < 0) {
+            throw new IllegalArgumentException(value.toPlainString() + " is below minValue " + min.toPlainString());
+        }
+        if (max != null && value.compareTo(max) > 0) {
+            throw new IllegalArgumentException(value.toPlainString() + " is above maxValue " + max.toPlainString());
+        }
     }
 
     @SuppressWarnings("rawtypes")

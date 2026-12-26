@@ -212,6 +212,18 @@
 			<description>Show it in the Thing status if the device has no value for this channel.</description>
 			<default>false</default>
 		</parameter>
+		<parameter name="minValue" type="decimal">
+			<advanced>true</advanced>
+			<label>Lowest Value to Write</label>
+			<description>A command below this value is not written. After scale and offset, in the unit of the channel. Empty
+				means no limit.</description>
+		</parameter>
+		<parameter name="maxValue" type="decimal">
+			<advanced>true</advanced>
+			<label>Highest Value to Write</label>
+			<description>A command above this value is not written. After scale and offset, in the unit of the channel. Empty
+				means no limit.</description>
+		</parameter>
 		<parameter name="verify" type="boolean">
 			<label>Verify after Write</label>
 			<description>Read the value back after a successful write.</description>
