@@ -426,8 +426,9 @@ class GenericDeviceHandlerTest {
     @Test
     void roundsCommandsToTheStep() {
         RecordingHandler h = start(Map.of(),
-                channel("setpoint", "number", Map.of("address", 400, "scale", new BigDecimal("0.1"), "unitOfMeasurement",
-                        "°C", "minValue", 10, "maxValue", 30, "step", new BigDecimal("0.5"), "write", "always")));
+                channel("setpoint", "number",
+                        Map.of("address", 400, "scale", new BigDecimal("0.1"), "unitOfMeasurement", "°C", "minValue",
+                                10, "maxValue", 30, "step", new BigDecimal("0.5"), "write", "always")));
         ChannelUID uid = new ChannelUID(THING_UID, "setpoint");
         h.handleCommand(uid, QuantityType.valueOf("21.3 °C"));
         h.handleCommand(uid, QuantityType.valueOf("30.2 °C"));
@@ -497,8 +498,9 @@ class GenericDeviceHandlerTest {
     @Test
     void combinesRegistersWithAFactor() {
         RecordingHandler h = start(Map.of(),
-                channel("total", "number", Map.of("address", 1, "dataType", "uint32", "swap", "word", "registerFactor",
-                        1000, "unitOfMeasurement", "kWh", "write", "always")),
+                channel("total", "number",
+                        Map.of("address", 1, "dataType", "uint32", "swap", "word", "registerFactor", 1000,
+                                "unitOfMeasurement", "kWh", "write", "always")),
                 channel("wrong", "number", Map.of("address", 5, "dataType", "int32", "registerFactor", 1000)));
         Poll poll = h.polls.getFirst();
         poll.callback().handle(registers(poll.request(), 345, 12));
@@ -704,8 +706,7 @@ class GenericDeviceHandlerTest {
 
     @Test
     void nanValueTakesSeveralValues() {
-        RecordingHandler h = start(Map.of(),
-                channel("a", "number", Map.of("address", 1, "nanValue", "0x8000, 0x9000")),
+        RecordingHandler h = start(Map.of(), channel("a", "number", Map.of("address", 1, "nanValue", "0x8000, 0x9000")),
                 channel("b", "number", Map.of("address", 2, "nanValue", "0x8000, 0x9000")),
                 channel("c", "number", Map.of("address", 3, "nanValue", "0x8000, 0x9000")));
         Poll poll = h.polls.getFirst();

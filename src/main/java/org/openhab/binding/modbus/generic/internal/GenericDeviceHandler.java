@@ -780,9 +780,9 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
     }
 
     /**
-     * Compares one value of {@code nanValue} with the part of the registers that the channel uses. A value that does not fit into
-     * that part, e.g. {@code 0x8000} for a single bit, is compared with all registers of the channel instead, because
-     * devices mark a register that has no value as a whole.
+     * Compares one value of {@code nanValue} with the part of the registers that the channel uses. A value that does
+     * not fit into that part, e.g. {@code 0x8000} for a single bit, is compared with all registers of the channel
+     * instead, because devices mark a register that has no value as a whole.
      */
     private static boolean isNan(byte[] b, @Nullable BitField part, String[] nans) {
         for (String nan : nans) {
