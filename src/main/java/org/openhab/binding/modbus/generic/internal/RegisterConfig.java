@@ -69,6 +69,11 @@ public class RegisterConfig {
     public @Nullable BigDecimal minValue;
     /** Highest value that a command may write, see {@link #minValue}. */
     public @Nullable BigDecimal maxValue;
+    /**
+     * Commands are rounded to a multiple of this value, counted from {@link #minValue} or 0, in the same units as
+     * {@link #minValue}. Null means no rounding.
+     */
+    public @Nullable BigDecimal step;
     /** Read the value back after a successful write. */
     public boolean verify = false;
     /** A name forces channels into one request, {@code none} forces a request of its own. */

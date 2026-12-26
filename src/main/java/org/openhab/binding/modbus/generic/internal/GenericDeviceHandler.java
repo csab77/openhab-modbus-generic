@@ -16,6 +16,7 @@ import static org.openhab.binding.modbus.generic.internal.GenericBindingConstant
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -81,6 +82,8 @@ import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.StateDescriptionFragment;
+import org.openhab.core.types.StateDescriptionFragmentBuilder;
 import org.openhab.core.types.UnDefType;
 import org.openhab.core.types.util.UnitUtils;
 import org.slf4j.Logger;
@@ -293,8 +296,15 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
     private final AtomicLong writesSkipped = new AtomicLong();
     private final AtomicLong writeErrors = new AtomicLong();
 
+    private final @Nullable GenericStateDescriptionProvider stateDescriptions;
+
     public GenericDeviceHandler(Thing thing) {
+        this(thing, null);
+    }
+
+    public GenericDeviceHandler(Thing thing, @Nullable GenericStateDescriptionProvider stateDescriptions) {
         super(thing);
+        this.stateDescriptions = stateDescriptions;
     }
 
     @Override
@@ -435,6 +445,10 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
             verifyJobs.clear();
         }
         writeQueue.close();
+        GenericStateDescriptionProvider descriptions = stateDescriptions;
+        if (descriptions != null) {
+            descriptions.removeThing(thing.getUID());
+        }
         lastState.clear();
         lastStateTime.clear();
         unexpected.clear();
@@ -565,6 +579,11 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
             logger.debug("{}: ignoring invalid channels: {}", thing.getUID(), newPlan.configErrors);
         }
         logger.debug("{}: {} blocks: {}", thing.getUID(), blocks.size(), blocks);
+        GenericStateDescriptionProvider descriptions = stateDescriptions;
+        if (descriptions != null) {
+            descriptions.removeThing(thing.getUID());
+            newPlan.channels.values().forEach(ci -> descriptions.set(ci.uid(), stateDescription(ci.cfg())));
+        }
         // a new or edited item has no value yet, although the channel may be polled for a long time
         newPlan.channels.values().forEach(ci -> repeatState(ci.uid()));
         // channels that are not polled get their first value
@@ -613,6 +632,15 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
             if (unit == null) {
                 throw new IllegalArgumentException("unknown unit " + unitText);
             }
+        }
+        BigDecimal step = rc.step;
+        if (step != null && step.signum() <= 0) {
+            throw new IllegalArgumentException("step must be above 0");
+        }
+        BigDecimal min = rc.minValue;
+        BigDecimal max = rc.maxValue;
+        if (min != null && max != null && min.compareTo(max) > 0) {
+            throw new IllegalArgumentException("minValue is above maxValue");
         }
         return new ChannelInfo(ch.getUID(), kind, rc, inputType, start, length, type,
                 Swap.parse(swap != null && !swap.isBlank() ? swap : cfg.swap),
@@ -1145,8 +1173,41 @@ public class GenericDeviceHandler extends BaseModbusThingHandler {
         } else {
             throw new IllegalArgumentException("unsupported command type " + command.getClass().getSimpleName());
         }
+        value = roundToStep(rc, value);
         checkLimits(rc, value);
         return ValueCodec.unscale(value, rc.scale, rc.offset);
+    }
+
+    /** Rounds a value to the nearest multiple of {@code step}, counted from {@code minValue} or 0. */
+    static BigDecimal roundToStep(RegisterConfig rc, BigDecimal value) {
+        BigDecimal step = rc.step;
+        if (step == null) {
+            return value;
+        }
+        BigDecimal base = Objects.requireNonNullElse(rc.minValue, BigDecimal.ZERO);
+        BigDecimal steps = value.subtract(base).divide(step, 0, RoundingMode.HALF_UP);
+        return base.add(steps.multiply(step)).stripTrailingZeros();
+    }
+
+    /** The limits and step for the UI, or null if the channel has none. */
+    static @Nullable StateDescriptionFragment stateDescription(RegisterConfig rc) {
+        if (rc.minValue == null && rc.maxValue == null && rc.step == null) {
+            return null;
+        }
+        StateDescriptionFragmentBuilder builder = StateDescriptionFragmentBuilder.create();
+        BigDecimal min = rc.minValue;
+        if (min != null) {
+            builder.withMinimum(min);
+        }
+        BigDecimal max = rc.maxValue;
+        if (max != null) {
+            builder.withMaximum(max);
+        }
+        BigDecimal step = rc.step;
+        if (step != null) {
+            builder.withStep(step);
+        }
+        return builder.build();
     }
 
     /** Rejects a value outside {@code minValue} and {@code maxValue}. */

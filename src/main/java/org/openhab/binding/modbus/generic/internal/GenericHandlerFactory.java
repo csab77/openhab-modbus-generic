@@ -21,7 +21,9 @@ import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.binding.BaseThingHandlerFactory;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerFactory;
+import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Reference;
 
 /**
  * Creates the handlers of {@code modbus:generic} Things.
@@ -31,6 +33,12 @@ import org.osgi.service.component.annotations.Component;
 @NonNullByDefault
 @Component(configurationPid = "binding.modbus.generic", service = ThingHandlerFactory.class)
 public class GenericHandlerFactory extends BaseThingHandlerFactory {
+    private final GenericStateDescriptionProvider stateDescriptions;
+
+    @Activate
+    public GenericHandlerFactory(@Reference GenericStateDescriptionProvider stateDescriptions) {
+        this.stateDescriptions = stateDescriptions;
+    }
 
     @Override
     public boolean supportsThingType(ThingTypeUID thingTypeUID) {
@@ -40,7 +48,7 @@ public class GenericHandlerFactory extends BaseThingHandlerFactory {
     @Override
     protected @Nullable ThingHandler createHandler(Thing thing) {
         if (THING_TYPE_GENERIC.equals(thing.getThingTypeUID())) {
-            return new GenericDeviceHandler(thing);
+            return new GenericDeviceHandler(thing, stateDescriptions);
         }
         return null;
     }

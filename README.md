@@ -81,6 +81,7 @@ All channel types except `generic-timestamp` share these parameters:
 | `expectAvailable`   | boolean | false   | Report it if the device has no value for this channel (`nanValue`). |
 | `minValue`          | decimal |         | Lowest value a command may write, after `scale` and `offset` and in `unitOfMeasurement`. If empty, no limit. |
 | `maxValue`          | decimal |         | Highest value a command may write, like `minValue`. |
+| `step`              | decimal |         | Commands are rounded to a multiple of `step`, counted from `minValue` or 0, in the same units. If empty, no rounding. |
 | `verify`            | boolean | false   | Read the register again after a write.                                                                                           |
 | `block`             | text    |         | Name of a read block. Channels with the same name are read together, `none` reads the channel alone.                             |
 
@@ -106,6 +107,8 @@ With `only`, the channel takes commands but never gets a state from the device.
 If a command cannot be written, the item gets the last known value of the device again.
 `minValue` and `maxValue` protect the device from wrong values, for example a set point of 80 °C instead of 8.0 °C: a command outside them is not written, logged as a warning and counted as a write error.
 They are compared after unit conversion, so `22 °C` and `71.6 °F` are both checked against a limit in `°C`; values read from the device are not limited.
+`step` rounds a command to a value that the device accepts, for example `step: 0.5` turns `21.3 °C` into `21.5 °C`; rounding happens before the limits are checked.
+`minValue`, `maxValue` and `step` also set the range and step of sliders in the UI.
 
 Modbus can only write complete registers.
 If a channel uses a part of a register (`bit`, or `dataType` `int8` and `uint8`), the binding also reads the register just before writing and keeps all other bits.
