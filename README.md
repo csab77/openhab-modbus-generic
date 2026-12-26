@@ -158,6 +158,8 @@ outdoor-temperature:
   config: { inputType: input, address: 506, dataType: int16, scale: 0.1, unitOfMeasurement: "°C", nanValue: "0x8000", expectAvailable: true }
 ```
 
+A configuration of the Home Assistant Modbus integration can be converted into a template with [Porting a Home Assistant Modbus Configuration](docs/home-assistant-modbus.md).
+
 ### Statistics
 
 Every new Thing has these channels, they are updated once a minute.
